@@ -12,7 +12,7 @@ function paintAccountStatus(){
  if(!admin())return;
  document.querySelectorAll('[data-account-status]').forEach(el=>{
   const s=accountStatus.get(el.dataset.accountStatus);
-  el.innerHTML=s?`<span class="partyStatusDot ${s.online?'online':'offline'}"></span> ${s.online?'Online':'Offline'}<br>Zuletzt aktiv: ${esc(s.last_seen?fmt(s.last_seen):'Noch nicht erfasst')}${!s.last_seen&&s.last_login?`<br>Letzte Anmeldung: ${esc(fmt(s.last_login))}`:''}`:'Status nicht verfügbar';
+  el.innerHTML=s?`<span class="partyStatusDot ${s.online?'online':'offline'}"></span> ${s.online?'Online':'Offline'}<br>Zuletzt aktiv: ${esc(s.last_seen?fmt(s.last_seen):'Noch nicht erfasst')}`:'Status nicht verfügbar';
  });
 }
 async function presencePing(){
