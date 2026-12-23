@@ -2,7 +2,7 @@ import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 import {SUPABASE_URL,SUPABASE_ANON_KEY} from './config.js';
 const $=id=>document.getElementById(id);const configured=SUPABASE_URL.startsWith('https://')&&!SUPABASE_URL.includes('HIER_')&&!SUPABASE_ANON_KEY.includes('HIER_');
 let pledgeLikes=[];
-let db=null,user=null,me=null,profiles=[],items=[],pledges=[],settings=null,partyLocation=null,channel=null,families=[],familyMembers=[],familyCompanions=[],costItems=[],costSettings=null,costPayments=[];
+let db=null,user=null,me=null,profiles=[],items=[],pledges=[],settings=null,partyLocation=null,channel=null,families=[],familyMembers=[],familyCompanions=[],costItems=[];
 
 // Online-Status: serverseitiger Herzschlag pro Browser-Tab, nur Admin darf lesen.
 const presenceTab=crypto.randomUUID();
@@ -34,7 +34,7 @@ function notify(msg,error=false){$('notice').hidden=false;$('notice').className=
 function fail(e){console.error(e);notify(e?.message||'Ein Fehler ist aufgetreten.',true)}
 function zodiac(year){const animals=['🐒','🐓','🐕','🐖','🐀','🐂','🐅','🐇','🐉','🐍','🐎','🐐'];return animals[((year-2004)%12+12)%12]}
 function applySettings(){const y=settings?.party_year??new Date().getFullYear();$('yearTop').textContent=`${y} / ${y+1}`;$('footerYear').textContent=`${y} / ${y+1}`;$('zodiac').textContent=zodiac(y+1);$('partySubtitle').textContent=settings?.description||'Gemeinsam planen, gemeinsam feiern';document.querySelector('.hero h1').textContent=settings?.title||'Wer bringt was?';if(settings?.image_path){const {data}=db.storage.from('party-images').getPublicUrl(settings.image_path);document.querySelector('.hero').style.backgroundImage=`linear-gradient(#ffffff33,#ffffff33),url("${data.publicUrl}")`;document.querySelector('.hero').style.backgroundSize='cover';document.querySelector('.hero').style.backgroundPosition='center'}else document.querySelector('.hero').style.backgroundImage='';}
-async function load(){if(!user)return;if(await passwordGate())return;const [p,i,g,s,l,f,m,c,cs,ci,cp,pl]=await Promise.all([db.from('profiles').select('*').order('display_name'),db.from('items').select('*').order('name'),db.from('pledges').select('*'),db.from('party_settings').select('*').eq('id',1).single(),db.from('party_location').select('*').eq('id',1).maybeSingle(),db.from('families').select('*').order('name'),db.from('family_members').select('*'),db.from('family_companions').select('*').order('name'),db.from('party_cost_settings').select('*').eq('id',1).single(),db.from('party_cost_items').select('*'),db.from('party_cost_payments').select('*'),db.from('pledge_likes').select('*')]);for(const r of [p,i,g,s,l,f,m,c,cs,ci,cp,pl])if(r.error)throw r.error;profiles=p.data;items=i.data;pledges=g.data;pledgeLikes=pl.data;settings=s.data;partyLocation=l.data;families=f.data;familyMembers=m.data;familyCompanions=c.data;costSettings=cs.data;costItems=ci.data;costPayments=cp.data;me=profiles.find(x=>x.id===user.id);if(!me)throw Error('Dein Profil fehlt. Bitte den Administrator kontaktieren.');$('app').hidden=false;$('authPanel').hidden=true;$('logout').hidden=false;$('admin').hidden=!admin();$('adminLink').hidden=!admin();$('myRole').textContent=admin()?'Administrator':'Gast';$('profileName').value=me.display_name;$('companions').value=me.companions;$('companionNames').value=me.companion_names;$('profileNote').value=me.note;$('profileAgeGroup').value=me.age_group||'adult';$('profileChild6').value=me.child_6_11||0;$('profileChildUnder6').value=me.child_under_6||0;applySettings();render();renderFamilies();renderCosts();renderPartyLocation();translateParty();}
+async function load(){if(!user)return;if(await passwordGate())return;const [p,i,g,s,l,f,m,c,ci,pl]=await Promise.all([db.from('profiles').select('*').order('display_name'),db.from('items').select('*').order('name'),db.from('pledges').select('*'),db.from('party_settings').select('*').eq('id',1).single(),db.from('party_location').select('*').eq('id',1).maybeSingle(),db.from('families').select('*').order('name'),db.from('family_members').select('*'),db.from('family_companions').select('*').order('name'),db.from('party_cost_items').select('*'),db.from('pledge_likes').select('*')]);for(const r of [p,i,g,s,l,f,m,c,ci,pl])if(r.error)throw r.error;profiles=p.data;items=i.data;pledges=g.data;pledgeLikes=pl.data;settings=s.data;partyLocation=l.data;families=f.data;familyMembers=m.data;familyCompanions=c.data;costItems=ci.data;me=profiles.find(x=>x.id===user.id);if(!me)throw Error('Dein Profil fehlt. Bitte den Administrator kontaktieren.');$('app').hidden=false;$('authPanel').hidden=true;$('logout').hidden=false;$('admin').hidden=!admin();$('adminLink').hidden=!admin();$('myRole').textContent=admin()?'Administrator':'Gast';$('profileName').value=me.display_name;$('companions').value=me.companions;$('companionNames').value=me.companion_names;$('profileNote').value=me.note;$('profileAgeGroup').value=me.age_group||'adult';$('profileChild6').value=me.child_6_11||0;$('profileChildUnder6').value=me.child_under_6||0;applySettings();render();renderFamilies();renderCosts();renderPartyLocation();translateParty();await readExpenseSnapshot();}
 function render(){const year=settings.party_year;const current=items.filter(x=>x.party_year===year);const allQty=current.reduce((a,x)=>a+Math.max(0,x.quantity-pledges.filter(p=>p.item_id===x.id).reduce((s,p)=>s+p.quantity,0)),0);$('statPeople').textContent=profiles.reduce((s,p)=>s+1+Math.max(Number(p.companions)||0,familyCompanions.filter(c=>c.owner_id===p.id).length),0);$('statItems').textContent=current.length;$('statOpen').textContent=allQty;$('guestCount').textContent=`${profiles.length} angemeldet`;
 const q=$('search').value.toLocaleLowerCase('de');const cat=$('categoryFilter').value;$('itemsBody').innerHTML=current.filter(x=>(!cat||x.category===cat)&&(!q||[x.name,x.note,x.unit].join(' ').toLocaleLowerCase('de').includes(q))).sort((a,b)=>{const pledged=x=>pledges.some(p=>p.item_id===x.id&&Number(p.quantity)>0);return Number(pledged(b))-Number(pledged(a))||a.name.localeCompare(b.name,'de');}).map(x=>{const ps=pledges.filter(p=>p.item_id===x.id),total=ps.reduce((s,p)=>s+p.quantity,0),open=Math.max(0,x.quantity-total),own=ps.find(p=>p.user_id===user.id),can=admin()||x.created_by===user.id;const names=ps.map(p=>{const likes=pledgeLikes.filter(l=>l.pledge_id===p.id),liked=likes.some(l=>l.user_id===user.id);const who=likes.map(l=>profiles.find(u=>u.id===l.user_id)?.display_name||partyT('Gast')).join(', ');return `<div class="pledgeLikeRow"><span>${esc(profiles.find(u=>u.id===p.user_id)?.display_name||partyT('Gast'))}: ${p.quantity}</span><button type="button" class="pledgeHeart" data-pledge-like="${p.id}" aria-pressed="${liked}" aria-label="${liked?'Like zurücknehmen':'Gefällt mir'}" title="${liked?'Like zurücknehmen':'Gefällt mir'}" style="color:${likes.length?'#e53935':'inherit'}">${likes.length?'♥':'♡'} ${likes.length}</button>${liked?'<span class="pledgeOwnLike">✓</span>':''}<span class="pledgeLikeNames" hidden>${esc(who)}</span>${likes.length?`<button type="button" class="pledgeLikeInfo" aria-label="Wer hat gelikt?" title="Wer hat gelikt?">ⓘ</button>`:''}</div>`}).join('');return `<tr class="itemRow ${total>0?'itemPledged':'itemOpen'}"><td class="itemProgressCell"><div class="progress"><div style="width:${Math.min(100,100*total/x.quantity)}%"></div><span>${total||''}</span></div></td><td class="itemOpenCell">${open}</td><td class="itemInfoCell"><div class="itemName">${esc(x.name)}</div><div class="itemMeta">${esc(x.category)} · ${x.quantity} ${esc(x.unit)} ${x.note?' · '+esc(x.note):''}</div><div class="itemMeta">${names?`<div class="pledgeNames">${names}</div>`:'Noch keine Zusagen'} · Erstellt: ${fmt(x.created_at)}</div></td><td class="itemActionCell"><div class="rowActions"><button class="btn small" data-action="pledge" data-id="${x.id}">${own?'Ändern':'Zusagen'}</button>${can?`<button class="btn small secondary" data-action="edit" data-id="${x.id}">Bearbeiten</button><button class="btn small danger" data-action="delete" data-id="${x.id}">Löschen</button>`:''}${admin()?`<button class="btn small secondary" data-action="manage" data-id="${x.id}">Für Gast zusagen</button>`:''}</div></td></tr>`}).join('')||'<tr><td colspan="4">Keine Einträge gefunden.</td></tr>';
 const guestCard=p=>`<article class="guest"><strong>${esc(p.display_name)}</strong>${p.id===user.id?' <span class="tag">Du</span>':''}<p>Personen: ${1+Math.max(Number(p.companions)||0,familyCompanions.filter(c=>c.owner_id===p.id).length)}</p>${p.companion_names?`<p>Begleitung (Profil): ${esc(p.companion_names)}</p>`:''}${p.note?`<p>Hinweis: ${esc(p.note)}</p>`:''}${admin()?statusMarkup(p.id):''}</article>`;
@@ -45,7 +45,7 @@ function startRealtime(){if(channel)db.removeChannel(channel);channel=db.channel
 let refreshPending=false;function refresh(){if(refreshPending)return;refreshPending=true;setTimeout(async()=>{refreshPending=false;try{await load()}catch(e){fail(e)}},350)}
 async function passwordGate(){const uid=user?.id;if(!uid)return true;const {data,error}=await db.rpc('party_password_change_required');if(user?.id!==uid)return true;if(error){$('app').hidden=true;throw error} $('passwordChangePanel').hidden=!data;if(data){$('app').hidden=true;$('authPanel').hidden=true;$('logout').hidden=false;me=null;return true}return false}
 $('passwordChangeForm').addEventListener('submit',async e=>{e.preventDefault();const b=$('passwordChangeSave'),old=$('temporaryPassword').value,pw=$('personalPassword').value;if(pw!==$('personalPasswordRepeat').value)return notify('Passwörter stimmen nicht überein.',true);if([...pw].length<6||new TextEncoder().encode(pw).length>72||pw===old)return notify('Bitte ein anderes Passwort mit mindestens 6 Zeichen und maximal 72 Bytes wählen.',true);b.disabled=true;try{const {error}=await db.rpc('party_finish_password_change',{old_password:old,new_password:pw});if(error)throw error;e.target.reset();await load();startRealtime();notify('Neues Passwort gespeichert.')}catch(err){fail(err)}finally{b.disabled=false}});
-async function onSession(session){user=session?.user??null;if(!user){accountStatus.clear();$('adminCredentialsList').innerHTML='';$('adminCredentialsDialog').close();$('passwordChangePanel').hidden=true;$('passwordChangeForm').reset();me=null;profiles=[];items=[];pledges=[];pledgeLikes=[];$('app').hidden=true;$('authPanel').hidden=false;$('logout').hidden=true;if(channel){db.removeChannel(channel);channel=null}return}try{await presencePing();await load();startRealtime();await updateAccountStatus()}catch(e){fail(e)}}
+async function onSession(session){if(user?.id!==session?.user?.id){expenseSnapshot=null;expenseReadVersion++;expenseError=false;}user=session?.user??null;if(!user){expenseSnapshot=null;expenseReadVersion++;expenseError=false;accountStatus.clear();$('adminCredentialsList').innerHTML='';$('adminCredentialsDialog').close();$('passwordChangePanel').hidden=true;$('passwordChangeForm').reset();me=null;profiles=[];items=[];pledges=[];pledgeLikes=[];$('app').hidden=true;$('authPanel').hidden=false;$('logout').hidden=true;if(channel){db.removeChannel(channel);channel=null}return}try{await presencePing();await load();startRealtime();await updateAccountStatus()}catch(e){fail(e)}}
 // Familienverwaltung: Gast kann gründen/einladen, Beitritt nur nach Bestätigung; Admin darf alles.
 function renderFamilies(){
  const accepted=familyMembers.filter(m=>m.status==='accepted');
@@ -144,96 +144,146 @@ $('familien').addEventListener('click',async e=>{
 });
 
 
-// Kostenabrechnung: Ausgaben vor Freigabe nur für Administratoren lesbar.
+// Auslagen und Abrechnung: serverseitige, rollenabhängige Momentaufnahme.
 const euro=n=>(Number(n)||0).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
-const ageWeight=g=>g==='under_6'?0:g==='child_6_11'?0.5:1;
-function calculateCosts(){
- const year=settings?.party_year;
- const accepted=familyMembers.filter(m=>m.status==='accepted');
- const familyFor=new Map(accepted.map(m=>[m.user_id,m.family_id]));
- const groups=new Map();
- function add(key,label,weight,person){if(!groups.has(key))groups.set(key,{key,label,weight:0,people:[]});const g=groups.get(key);g.weight+=weight;g.people.push(person)}
- for(const p of profiles){
-  const fid=familyFor.get(p.id);const f=families.find(f=>f.id===fid);const key=fid?'family:'+fid:'user:'+p.id;const label=f?'Familie '+f.name:p.display_name;
-  add(key,label,ageWeight(p.age_group),p.display_name);
-  const named=familyCompanions.filter(c=>c.owner_id===p.id);
-  // Vorhandene Begleiter-Zählung und neue namentliche Begleiter nicht doppelt zählen.
-  const remaining=Math.max(0,(Number(p.companions)||0)-named.length);
-  const childUnder=Math.min(remaining,Math.max(0,Number(p.child_under_6)||0));
-  const child6=Math.min(remaining-childUnder,Math.max(0,Number(p.child_6_11)||0));
-  add(key,label,(remaining-childUnder-child6)+child6*0.5,remaining?`${remaining} weitere Begleitpersonen`: '');
- }
- for(const c of familyCompanions){const f=families.find(f=>f.id===c.family_id);const key='family:'+c.family_id;add(key,f?'Familie '+f.name:'Familie',ageWeight(c.age_group),c.name)}
- const total=costItems.filter(x=>x.party_year===year).reduce((sum,x)=>sum+Number(x.amount||0),0);
- const weight=[...groups.values()].reduce((sum,g)=>sum+g.weight,0);
- // Centgenaue Verteilung durch größtes-Rest-Verfahren, keine Rundungsdifferenz.
- const cents=Math.round(total*100),entries=[...groups.values()].sort((a,b)=>a.key.localeCompare(b.key));
- let assigned=0;for(const g of entries){const raw=weight>0?cents*g.weight/weight:0;g.cents=Math.floor(raw);g.remainder=raw-g.cents;assigned+=g.cents}
- for(const g of [...entries].sort((a,b)=>b.remainder-a.remainder||a.key.localeCompare(b.key)).slice(0,Math.max(0,cents-assigned)))g.cents++;
- return {total,weight,perAdult:weight?total/weight:0,groups:entries};
+const money=c=>euro(Number(c)/100);
+let expenseSnapshot=null,expenseBusy=false,expenseReadVersion=0,expenseError=false;
+const expenseStatuses={pending:'Wartet auf Genehmigung',approved:'Genehmigt',rejected:'Abgelehnt / widerrufen',withdrawn:'Zurückgezogen'};
+function costCents(input){
+ const v=String(input??'').trim().replace(',','.');
+ if(!/^\d{1,7}(\.\d{1,2})?$/.test(v))return null;
+ const [whole,fraction='']=v.split('.'), cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+ return cents>=1&&cents<=100000000?cents:null;
+}
+async function readExpenseSnapshot(){
+ if(!user||!settings||!me)return;
+ const uid=user.id,year=settings.party_year,seq=++expenseReadVersion;
+ try{
+  const {data,error}=await db.rpc('party_expense_snapshot');
+  if(seq!==expenseReadVersion||user?.id!==uid||settings?.party_year!==year)return;
+  if(error)throw error;
+  if(!data||Number(data.year)!==Number(year))throw Error('Abrechnung gehört zu einem anderen Partyjahr.');
+  expenseSnapshot=data;expenseError=false;renderCosts();
+ }catch(e){if(seq!==expenseReadVersion||user?.id!==uid)return;expenseSnapshot=null;expenseError=true;renderCosts();console.warn(e)}
+}
+function saldoText(g){
+ const n=Number(g.net_cents);
+ return n>0?'Noch zu zahlen: '+money(n):n<0?'Erstattung offen: '+money(-n):'Ausgeglichen: '+money(0);
+}
+function accountDetails(g){
+ return `<p>${Number(g.units)/2} Kostenanteile · Beitrag: <strong>${money(g.share_cents)}</strong></p><p>Genehmigte Auslagen: ${money(g.credit_cents)}<br>Bereits bezahlt: ${money(g.paid_cents)}<br>Bereits erstattet: ${money(g.refund_cents)}</p><p><strong>${esc(saldoText(g))}</strong></p>`;
 }
 function renderCosts(){
- const area=$('kosten');if(!area||!settings)return;
- const year=settings.party_year;const calc=calculateCosts();const released=!!costSettings?.released;
- $('costAdmin').hidden=!admin();$('costGuest').hidden=admin();
- $('costStatus').textContent=released?'Freigegeben':'Entwurf';
+ if(!$('kosten')||!settings)return;
+ const s=expenseSnapshot,ready=!!s&&Number(s.year)===Number(settings.party_year),released=ready&&s.released;
+ $('costAdmin').hidden=!admin()||!ready;$('costGuest').hidden=admin();
+ $('expenseForm').hidden=!ready;$('expenseList').innerHTML='';
+ $('costStatus').textContent=ready?(released?'Freigegeben':'Entwurf'):'Nicht verfügbar';
+ $('expenseUnavailable').hidden=ready;
+ $('expenseUnavailable').textContent=expenseError?'Abrechnung derzeit nicht verfügbar. Bitte den Administrator kontaktieren (SQL-Migration 03 prüfen).':'Abrechnung wird geladen …';
+ if(!ready){$('costGuest').innerHTML='';return}
+ const claims=s.claims||[],groups=s.accounts||[];
+ $('expenseList').innerHTML=claims.map(c=>{
+  const buttons=[];
+  if(c.status==='pending'&&c.owner_id===user.id)buttons.push(`<button class="btn small secondary" data-expense-action="withdraw" data-id="${esc(c.id)}">Zurückziehen</button>`);
+  if(admin()&&c.status==='pending')buttons.push(`<button class="btn small" data-expense-action="approve" data-id="${esc(c.id)}">Genehmigen</button><button class="btn small danger" data-expense-action="reject" data-id="${esc(c.id)}">Ablehnen</button>`);
+  if(admin()&&c.status==='approved')buttons.push(`<button class="btn small danger" data-expense-action="reverse" data-id="${esc(c.id)}">Genehmigung widerrufen</button>`);
+  return `<article class="guest"><strong>${esc(c.title)} · ${money(c.cents)}</strong><p class="muted small">${admin()?esc(c.owner_name)+' · ':''}${fmt(c.created_at)} · ${esc(expenseStatuses[c.status]||c.status)}</p>${c.note?`<p>${esc(c.note)}</p>`:''}${c.status==='approved'?`<p class="small">Verrechnet auf: ${esc(c.group_label)}</p>`:''}<div class="rowActions">${buttons.join('')}</div></article>`;
+ }).join('')||'<p class="muted">Noch keine Auslagen eingereicht.</p>';
+ $('expenseHeading').textContent=admin()?`Auslagen zur Prüfung (${claims.filter(c=>c.status==='pending').length} offen)`:'Meine eingereichten Auslagen';
  if(admin()){
-  $('costTotal').textContent=euro(calc.total);$('costPerAdult').textContent=euro(calc.perAdult);
+  const total=Number(s.base_cents)+Number(s.approved_cents),units=groups.reduce((n,g)=>n+Number(g.units),0);
+  $('costTotal').textContent=money(total);$('costBase').textContent=money(s.base_cents);$('costApproved').textContent=money(s.approved_cents);
+  $('costPerAdult').textContent=units?money(total*2/units):'–';
+  $('costRefundOpen').textContent=money(groups.reduce((n,g)=>n+Math.max(0,-Number(g.net_cents)),0));
+  $('costReceiveOpen').textContent=money(groups.reduce((n,g)=>n+Math.max(0,Number(g.net_cents)),0));
   $('costRelease').textContent=released?'🔒 Freigabe zurücknehmen':'🔓 Kosten freigeben';
-  $('costRelease').disabled=!released&&calc.weight===0;
-  $('costEntries').innerHTML=costItems.filter(x=>x.party_year===year).map(x=>`<div class="adminRow"><span>${esc(x.title)} · <strong>${euro(x.amount)}</strong></span><div class="rowActions"><button class="btn small secondary" data-cost-action="edit" data-id="${x.id}">Bearbeiten</button><button class="btn small danger" data-cost-action="delete" data-id="${x.id}">Löschen</button></div></div>`).join('')||'<p class="muted">Noch keine Ausgaben eingetragen.</p>';
+  $('costRelease').disabled=!released&&units===0;
   $('costWarning').hidden=!released;
-  $('costAccounts').innerHTML=calc.groups.map(g=>{const paid=costPayments.filter(p=>p.party_year===year&&p.group_key===g.key).reduce((s,p)=>s+Number(p.amount),0);return `<article class="guest"><strong>${esc(g.label)}</strong><p>${g.weight.toLocaleString('de-DE')} Kostenanteile · Beitrag: <strong>${euro(g.cents/100)}</strong></p><p>Bezahlt: ${euro(paid)} · ${g.cents/100-paid>0?'Offen: '+euro(g.cents/100-paid):'Ausgeglichen / Guthaben'}</p><button class="btn small" data-cost-action="pay-full" data-group="${esc(g.key)}" ${g.cents/100-paid<=0?'disabled':''}>💶 Rest bar erhalten</button> <button class="btn small secondary" data-cost-action="payment" data-group="${esc(g.key)}">Teilzahlung</button> <button class="btn small secondary" data-cost-action="history" data-group="${esc(g.key)}">Zahlungen anzeigen</button></article>`}).join('');
+  $('costEntries').innerHTML=costItems.filter(x=>x.party_year===settings.party_year).map(x=>`<div class="adminRow"><span>${esc(x.title)} · <strong>${euro(x.amount)}</strong></span><div class="rowActions"><button class="btn small secondary" data-cost-action="edit" data-id="${esc(x.id)}">Bearbeiten</button><button class="btn small danger" data-cost-action="delete" data-id="${esc(x.id)}">Löschen</button></div></div>`).join('')||'<p class="muted">Noch keine direkten Ausgaben eingetragen.</p>';
+  $('costAccounts').innerHTML=[...groups].sort((a,b)=>Number(a.net_cents)-Number(b.net_cents)).map(g=>{
+   const net=Number(g.net_cents),k=esc(g.group_key),disabled=!released?'disabled':'';
+   return `<article class="guest"><strong>${esc(g.label)}</strong>${g.active?'':'<p class="muted small">Ehemaliges Konto – Buchungen bleiben hier erhalten.</p>'}${accountDetails(g)}<div class="rowActions">${net>0?`<button class="btn small" data-cost-action="pay-full" data-group="${k}" ${disabled}>Rest erhalten</button><button class="btn small secondary" data-cost-action="payment" data-group="${k}" ${disabled}>Teilzahlung</button>`:net<0?`<button class="btn small" data-cost-action="refund-full" data-group="${k}" ${disabled}>Rest erstatten</button><button class="btn small secondary" data-cost-action="refund" data-group="${k}" ${disabled}>Teilerstattung</button>`:''}<button class="btn small secondary" data-cost-action="history" data-group="${k}">Buchungen anzeigen</button></div></article>`;
+  }).join('')||'<p class="muted">Keine Konten vorhanden.</p>';
  }else{
-  const fid=familyMembers.find(m=>m.user_id===user.id&&m.status==='accepted')?.family_id;
-  const key=fid?'family:'+fid:'user:'+user.id;const mine=calc.groups.find(g=>g.key===key);
-  $('costGuest').innerHTML=released?`<p>Die Abrechnung wurde freigegeben.</p><h3>${esc(mine?.label||'Dein Beitrag')}</h3><p><strong>Dein / euer Gesamtbeitrag: ${euro((mine?.cents||0)/100)}</strong></p><p class="muted small">Kinder unter 6: kostenlos · 6–11 Jahre: halber Beitrag · ab 12: voller Beitrag.</p>`:'<p class="muted">Die Kosten werden noch vorbereitet. Sobald der Administrator sie freigibt, erscheint hier dein Beitrag.</p>';
+  const mine=groups[0];
+  $('costGuest').innerHTML=released&&mine?`<h3>${esc(mine.label)}</h3>${accountDetails(mine)}<p class="muted small">Kinder unter 6: kostenlos · 6–11 Jahre: halber Beitrag · ab 12: voller Beitrag. Bei Familien gilt der gemeinsame Saldo.</p>`:released?'<p>Kein Abrechnungskonto gefunden. Bitte den Administrator kontaktieren.</p>':'<p class="muted">Dein Nettosaldo erscheint nach der Kostenfreigabe. Auslagen kannst du jetzt schon einreichen.</p>';
  }
 }
+async function expenseAction(action,extra={},success='Gespeichert.'){
+ if(expenseBusy||!expenseSnapshot)return false;
+ expenseBusy=true;
+ try{
+  const {error}=await db.rpc('party_expense_action',{action,request_id:crypto.randomUUID(),expected_year:expenseSnapshot.year,...extra});
+  if(error)throw error;
+  await readExpenseSnapshot();notify(success);return true;
+ }catch(e){fail(e);await readExpenseSnapshot();return false}
+ finally{expenseBusy=false}
+}
+$('expenseForm').addEventListener('submit',async e=>{
+ e.preventDefault();const title=$('expenseTitle').value.trim(),cents=costCents($('expenseAmount').value),note=$('expenseNote').value.trim();
+ if(!title||!cents)return notify('Bitte Bezeichnung und gültigen Centbetrag eingeben.',true);
+ const button=$('expenseSubmit');button.disabled=true;
+ try{if(await expenseAction('submit',{p_title:title,p_note:note,amount_cents:cents},'Auslage eingereicht.'))e.target.reset()}finally{button.disabled=false}
+});
+$('expenseList').addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-expense-action]');if(!b||expenseBusy)return;
+ const action=b.dataset.expenseAction,c=expenseSnapshot?.claims.find(x=>x.id===b.dataset.id);if(!c)return;
+ if(action==='approve'&&!confirm(`„${c.title}“ (${money(c.cents)}) genehmigen? Bitte prüfen, dass der Beleg nicht bereits bei den direkten Ausgaben erfasst wurde. Der Betrag wird automatisch zu den Gesamtkosten addiert.`))return;
+ if(action==='reverse'&&!confirm('Genehmigung widerrufen? Gesamtkosten und Nettosalden ändern sich; bereits gebuchte Zahlungen und Erstattungen bleiben bestehen.'))return;
+ if(['reject','withdraw'].includes(action)&&!confirm('Auslage wirklich '+(action==='reject'?'ablehnen':'zurückziehen')+'?'))return;
+ await expenseAction(action,{target_id:c.id},'Auslage aktualisiert.');
+});
 $('costForm').addEventListener('submit',async e=>{
  e.preventDefault();if(!admin())return;
- const selected=$('costCategory').value,title=selected==='Eigener Text'?$('costCustom').value.trim():selected,amount=Number($('costAmount').value);
- if(!title||!Number.isFinite(amount)||amount<=0||amount>1000000)return notify('Bitte Bezeichnung und gültigen Betrag eingeben.',true);
- const {error}=await db.from('party_cost_items').insert({party_year:settings.party_year,title,amount,created_by:user.id});if(error)return fail(error);
- $('costAmount').value='';$('costCustom').value='';notify('Kostenposition gespeichert.');refresh();
+ const selected=$('costCategory').value,title=selected==='Eigener Text'?$('costCustom').value.trim():selected,cents=costCents($('costAmount').value);
+ if(!title||!cents)return notify('Bitte Bezeichnung und gültigen Betrag eingeben.',true);
+ if(!confirm('Direkte Ausgabe speichern? Gast-Auslagen bitte ausschließlich über ihre Genehmigung verbuchen.'))return;
+ const button=e.target.querySelector('button[type=submit]');button.disabled=true;
+ try{const {error}=await db.from('party_cost_items').insert({party_year:settings.party_year,title,amount:cents/100,created_by:user.id});if(error)throw error;
+ $('costAmount').value='';$('costCustom').value='';notify('Kostenposition gespeichert.');await load()}catch(e){fail(e)}finally{button.disabled=false}
 });
 $('costCategory').addEventListener('change',()=>{$('costCustomWrap').hidden=$('costCategory').value!=='Eigener Text'});
 $('costRelease').addEventListener('click',async()=>{
- if(!admin())return;const release=!costSettings.released;
- if(release&&!confirm('Kosten jetzt für alle Gäste freigeben? Jeder sieht seinen eigenen Beitrag.'))return;
- if(!release&&!confirm('Freigabe zurücknehmen? Gäste sehen dann keine Beträge mehr.'))return;
- const {error}=await db.from('party_cost_settings').update({released:release}).eq('id',1);if(error)return fail(error);
- notify(release?'Kosten freigegeben.':'Kosten wieder gesperrt.');refresh();
+ if(!admin()||!expenseSnapshot)return;
+ const release=!expenseSnapshot.released;
+ if(!confirm(release?'Kosten jetzt freigeben? Gäste sehen dann ihren eigenen Nettosaldo.':'Freigabe zurücknehmen? Gäste sehen dann ihren Nettosaldo nicht mehr.'))return;
+ await expenseAction(release?'release':'unrelease',{},release?'Kosten freigegeben.':'Kosten wieder gesperrt.');
 });
 $('costEntries').addEventListener('click',async e=>{
- const b=e.target.closest('button[data-cost-action]');if(!b||!admin())return;const x=costItems.find(x=>x.id===b.dataset.id);if(!x)return;
- let r;if(b.dataset.costAction==='delete'){if(!confirm(`„${x.title}“ wirklich löschen?`))return;r=await db.from('party_cost_items').delete().eq('id',x.id)}
- else{const title=prompt('Kostenposition:',x.title)?.trim();if(!title)return;const val=prompt('Betrag in Euro:',x.amount);if(val===null)return;const amount=Number(val.replace(',','.'));if(!Number.isFinite(amount)||amount<=0)return notify('Ungültiger Betrag.',true);r=await db.from('party_cost_items').update({title,amount}).eq('id',x.id)}
- if(r.error)return fail(r.error);notify('Kosten aktualisiert.');refresh();
+ const b=e.target.closest('button[data-cost-action]');if(!b||!admin()||b.disabled)return;
+ const x=costItems.find(x=>String(x.id)===b.dataset.id);if(!x)return;
+ let r;b.disabled=true;
+ try{
+  if(b.dataset.costAction==='delete'){if(!confirm(`„${x.title}“ wirklich löschen?`))return;r=await db.from('party_cost_items').delete().eq('id',x.id)}
+  else{const title=prompt('Kostenposition:',x.title)?.trim();if(!title)return;const val=prompt('Betrag in Euro:',x.amount);if(val===null)return;const cents=costCents(val);if(!cents)return notify('Ungültiger Betrag.',true);r=await db.from('party_cost_items').update({title,amount:cents/100}).eq('id',x.id)}
+  if(r.error)throw r.error;notify('Kosten aktualisiert.');await load();
+ }catch(e){fail(e)}finally{b.disabled=false}
 });
 $('costAccounts').addEventListener('click',async e=>{
- const b=e.target.closest('button[data-cost-action]');if(!b||!admin())return;
- const key=b.dataset.group;const year=settings.party_year;
- if(b.dataset.costAction==='history'){
-  const list=costPayments.filter(p=>p.party_year===year&&p.group_key===key);
-  const lines=list.map((p,i)=>`${i+1}. ${euro(p.amount)} · ${fmt(p.created_at)} ${p.note||''}`).join('\n');
-  const choice=prompt(`${lines||'Noch keine Zahlungen.'}\n\nZum Löschen einer Zahlung deren Nummer eingeben; sonst Abbrechen.`);
-  if(choice===null||choice.trim()==='')return;const payment=list[Number(choice)-1];if(!payment)return notify('Ungültige Nummer.',true);
-  if(!confirm('Diese Zahlung wirklich löschen?'))return;const {error}=await db.from('party_cost_payments').delete().eq('id',payment.id);if(error)return fail(error);notify('Zahlung gelöscht.');refresh();return;
+ const b=e.target.closest('button[data-cost-action]');if(!b||!admin()||expenseBusy||!expenseSnapshot)return;
+ const key=b.dataset.group,action=b.dataset.costAction,g=expenseSnapshot.accounts.find(x=>x.group_key===key);if(!g)return;
+ if(action==='history'){
+  const list=expenseSnapshot.history.filter(p=>p.group_key===key);
+  const lines=list.map((p,i)=>`${i+1}. ${p.kind==='refund'?'Erstattung':'Zahlung'}: ${money(p.cents)} · ${fmt(p.created_at)}${p.voided?' · STORNIERT':''}${p.legacy?' · Altbuchung':''}`).join('\n');
+  const choice=prompt(`${lines||'Noch keine Buchungen.'}\n\nZum Stornieren Nummer eingeben; sonst Abbrechen.`);
+  if(choice===null||!choice.trim())return;const p=list[Number(choice)-1];if(!p||p.voided)return notify('Ungültige oder bereits stornierte Buchung.',true);
+  if(!confirm('Buchung wirklich '+(p.legacy?'löschen':'stornieren')+'? Nur bei einer fehlerhaften Buchung, nicht für tatsächlich geflossenes Geld.'))return;
+  await expenseAction(p.legacy?'delete_legacy':'void',{target_id:p.id},'Buchung korrigiert.');return;
  }
- let amount;
- if(b.dataset.costAction==='pay-full'){
-  const group=calculateCosts().groups.find(g=>g.key===key);if(!group)return;
-  const paid=costPayments.filter(p=>p.party_year===year&&p.group_key===key).reduce((sum,p)=>sum+Number(p.amount),0);
-  amount=Math.round((group.cents/100-paid)*100)/100;
-  if(amount<=0)return notify('Dieser Beitrag ist bereits bezahlt.');
-  if(!confirm(`${group.label}: ${euro(amount)} in bar erhalten und verbuchen?`))return;
- }else{
-  const val=prompt('Erhaltenen Barbetrag in Euro eingeben (Teilzahlungen möglich):');if(val===null)return;
-  amount=Number(val.replace(',','.'));if(!Number.isFinite(amount)||amount<=0)return notify('Ungültiger Betrag.',true);
+ const refund=action.startsWith('refund'),max=refund?-Number(g.net_cents):Number(g.net_cents);
+ if(max<=0||!expenseSnapshot.released)return;
+ let cents=max;
+ if(!action.endsWith('-full')){
+  const val=prompt(`${refund?'Ausgezahlten':'Erhaltenen'} Betrag in Euro (max. ${money(max)}):`);if(val===null)return;
+  cents=costCents(val);if(!cents||cents>max)return notify('Ungültiger Betrag oder größer als der offene Saldo.',true);
  }
- const {error}=await db.from('party_cost_payments').insert({party_year:year,group_key:key,amount,note:'Barzahlung',created_by:user.id});if(error)return fail(error);notify('Zahlung erfasst.');refresh();
+ if(!confirm(`${g.label}: ${money(cents)} ${refund?'bereits ausgezahlt':'bereits erhalten'} und jetzt verbuchen?`))return;
+ await expenseAction(refund?'refund':'payment',{target_id:key,amount_cents:cents,expected_net:Number(g.net_cents)},refund?'Erstattung verbucht.':'Zahlung verbucht.');
 });
+// Private Tabellen werden nicht per Realtime veröffentlicht. Nur Abrechnungsdaten nachladen.
+setInterval(()=>{if(!document.hidden&&!expenseBusy&&user&&me)readExpenseSnapshot()},15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!expenseBusy&&user&&me)readExpenseSnapshot()});
 
 async function boot(){if(!configured){notify('Einrichtung fehlt: Bitte config.js mit Supabase-Projekt-URL und Publishable/Anon-Key ausfüllen.',true);return}db=createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});const {data,error}=await db.auth.getSession();if(error)fail(error);await onSession(data?.session);db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='USER_UPDATED')setTimeout(()=>onSession(session),0)});if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn)}
 async function partyCredentials(){
