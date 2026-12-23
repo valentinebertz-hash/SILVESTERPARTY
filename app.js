@@ -4,28 +4,37 @@ const $=id=>document.getElementById(id);const configured=SUPABASE_URL.startsWith
 let pledgeLikes=[];
 let db=null,user=null,me=null,profiles=[],items=[],pledges=[],settings=null,partyLocation=null,channel=null,families=[],familyMembers=[],familyCompanions=[],costItems=[];
 
-// Online-Status: serverseitiger Herzschlag pro Browser-Tab, nur Admin darf lesen.
+// Online-Status und dauerhafte letzte Aktivität; nur Admin darf lesen.
 const presenceTab=crypto.randomUUID();
-let presenceBusy=false, statusBusy=false, accountStatus=new Map();
+let presenceTask=null, presencePaused=false, statusBusy=false, accountStatus=new Map();
 function statusMarkup(id){return `<span class="partyAccountStatus" data-account-status="${esc(id)}"></span>`;}
 function paintAccountStatus(){
  if(!admin())return;
  document.querySelectorAll('[data-account-status]').forEach(el=>{
   const s=accountStatus.get(el.dataset.accountStatus);
-  el.innerHTML=s?`<span class="partyStatusDot ${s.online?'online':'offline'}"></span> ${s.online?'Online':'Offline'}<br>Letzter Login: ${esc(s.last_login?fmt(s.last_login):'Noch kein Login gespeichert')}`:'Status nicht verfügbar';
+  el.innerHTML=s?`<span class="partyStatusDot ${s.online?'online':'offline'}"></span> ${s.online?'Online':'Offline'}<br>Zuletzt aktiv: ${esc(s.last_seen?fmt(s.last_seen):'Noch nicht erfasst')}${!s.last_seen&&s.last_login?`<br>Letzte Anmeldung: ${esc(fmt(s.last_login))}`:''}`:'Status nicht verfügbar';
  });
 }
 async function presencePing(){
- if(!user||!db||presenceBusy)return;
- presenceBusy=true;try{const {error}=await db.rpc('party_presence_ping',{tab_id:presenceTab});if(error)console.warn(error.message);}catch(e){console.warn(e)}finally{presenceBusy=false;}
+ if(!user||!db||presencePaused||document.hidden)return;
+ if(presenceTask)return presenceTask;
+ presenceTask=(async()=>{try{const {error}=await db.rpc('party_presence_ping',{tab_id:presenceTab});if(error)throw error;}catch(e){console.warn(e)}})();
+ try{await presenceTask}finally{presenceTask=null;}
 }
 async function updateAccountStatus(){
- if(!admin()||statusBusy)return;const uid=user.id;statusBusy=true;
- try{const {data,error}=await db.rpc('party_admin_account_status');if(user?.id!==uid||!admin())return;if(error)throw error;accountStatus=new Map(data.map(s=>[s.user_id,s]));paintAccountStatus();}catch(e){if(user?.id===uid){accountStatus.clear();paintAccountStatus();}console.warn(e)}finally{statusBusy=false;}
+ if(!user||!db||!admin()||statusBusy||document.hidden||presencePaused)return;const uid=user.id;statusBusy=true;
+ try{const {data,error}=await db.rpc('party_admin_account_activity');if(user?.id!==uid||!admin())return;if(error)throw error;accountStatus=new Map(data.map(s=>[s.user_id,s]));paintAccountStatus();}catch(e){if(user?.id===uid){accountStatus.clear();paintAccountStatus();}console.warn(e)}finally{statusBusy=false;}
 }
-async function presenceLeave(){if(user&&db){try{await db.rpc('party_presence_leave',{tab_id:presenceTab});}catch(e){console.warn(e)}}}
-setInterval(()=>{presencePing();updateAccountStatus();},15000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){presencePing();updateAccountStatus();}});
+async function presenceLeave(){
+ presencePaused=true;
+ if(presenceTask)await presenceTask;
+ if(user&&db){try{const {error}=await db.rpc('party_presence_leave',{tab_id:presenceTab});if(error)throw error;}catch(e){console.warn(e)}}
+}
+async function refreshPresence(){if(document.hidden||presencePaused||!user)return;await presencePing();await updateAccountStatus();}
+setInterval(refreshPresence,15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPresence()});
+window.addEventListener('pageshow',refreshPresence);
+window.addEventListener('online',refreshPresence);
 
 const fmt=d=>d?new Date(d).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'–';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -45,7 +54,7 @@ function startRealtime(){if(channel)db.removeChannel(channel);channel=db.channel
 let refreshPending=false;function refresh(){if(refreshPending)return;refreshPending=true;setTimeout(async()=>{refreshPending=false;try{await load()}catch(e){fail(e)}},350)}
 async function passwordGate(){const uid=user?.id;if(!uid)return true;const {data,error}=await db.rpc('party_password_change_required');if(user?.id!==uid)return true;if(error){$('app').hidden=true;throw error} $('passwordChangePanel').hidden=!data;if(data){$('app').hidden=true;$('authPanel').hidden=true;$('logout').hidden=false;me=null;return true}return false}
 $('passwordChangeForm').addEventListener('submit',async e=>{e.preventDefault();const b=$('passwordChangeSave'),old=$('temporaryPassword').value,pw=$('personalPassword').value;if(pw!==$('personalPasswordRepeat').value)return notify('Passwörter stimmen nicht überein.',true);if([...pw].length<6||new TextEncoder().encode(pw).length>72||pw===old)return notify('Bitte ein anderes Passwort mit mindestens 6 Zeichen und maximal 72 Bytes wählen.',true);b.disabled=true;try{const {error}=await db.rpc('party_finish_password_change',{old_password:old,new_password:pw});if(error)throw error;e.target.reset();await load();startRealtime();notify('Neues Passwort gespeichert.')}catch(err){fail(err)}finally{b.disabled=false}});
-async function onSession(session){if(user?.id!==session?.user?.id){expenseSnapshot=null;expenseReadVersion++;expenseError=false;}user=session?.user??null;if(!user){expenseSnapshot=null;expenseReadVersion++;expenseError=false;accountStatus.clear();$('adminCredentialsList').innerHTML='';$('adminCredentialsDialog').close();$('passwordChangePanel').hidden=true;$('passwordChangeForm').reset();me=null;profiles=[];items=[];pledges=[];pledgeLikes=[];$('app').hidden=true;$('authPanel').hidden=false;$('logout').hidden=true;if(channel){db.removeChannel(channel);channel=null}return}try{await presencePing();await load();startRealtime();await updateAccountStatus()}catch(e){fail(e)}}
+async function onSession(session){if(user?.id!==session?.user?.id){expenseSnapshot=null;expenseReadVersion++;expenseError=false;}user=session?.user??null;if(user)presencePaused=false;if(!user){expenseSnapshot=null;expenseReadVersion++;expenseError=false;accountStatus.clear();$('adminCredentialsList').innerHTML='';$('adminCredentialsDialog').close();$('passwordChangePanel').hidden=true;$('passwordChangeForm').reset();me=null;profiles=[];items=[];pledges=[];pledgeLikes=[];$('app').hidden=true;$('authPanel').hidden=false;$('logout').hidden=true;if(channel){db.removeChannel(channel);channel=null}return}try{await presencePing();await load();startRealtime();await updateAccountStatus()}catch(e){fail(e)}}
 // Familienverwaltung: Gast kann gründen/einladen, Beitritt nur nach Bestätigung; Admin darf alles.
 function renderFamilies(){
  const accepted=familyMembers.filter(m=>m.status==='accepted');
@@ -298,7 +307,7 @@ async function partyCredentials(){
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();if(!db){notify('Keine Supabase-Verbindung. Bitte config.js und Internetverbindung prüfen.',true);return}const btn=$('loginBtn');btn.disabled=true;btn.textContent='Anmeldung läuft …';notify('Verbindung zu Supabase wird geprüft …');try{const {email,password}=await partyCredentials();const result=await Promise.race([db.auth.signInWithPassword({email,password}),new Promise((_,reject)=>setTimeout(()=>reject(Error('Zeitüberschreitung nach 20 Sekunden. Bitte Internetverbindung, Supabase-URL und API-Key prüfen.')),20000))]);if(result.error)fail(result.error);else{notify('Anmeldung erfolgreich. Daten werden geladen …');await onSession(result.data.session)}}catch(err){fail(err)}finally{btn.disabled=false;btn.textContent='Anmelden'}});
 $('registerBtn').addEventListener('click',async()=>{if(!db)return;const b=$('registerBtn');b.disabled=true;try{const {name,email,password}=await partyCredentials();if(password.length<8)throw Error('Bitte ein Passwort mit mindestens 8 Zeichen wählen.');const {data,error}=await db.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)throw error;if(!data.session)throw Error('Keine Anmeldung möglich. Bitte Administrator kontaktieren.');notify('Konto erstellt und angemeldet.');await onSession(data.session)}catch(e){fail(e)}finally{b.disabled=false}});
 $('resetBtn').addEventListener('click',()=>notify('Bitte wende dich an den Administrator, wenn du dein Passwort vergessen hast.'));
-$('logout').addEventListener('click',async()=>{await presenceLeave();const {error}=await db.auth.signOut();if(error)fail(error)});
+$('logout').addEventListener('click',async()=>{await presenceLeave();const {error}=await db.auth.signOut();if(error){presencePaused=false;refreshPresence();fail(error)}});
 $('profileForm').addEventListener('submit',async e=>{e.preventDefault();const payload={display_name:$('profileName').value.trim(),companions:Number($('companions').value),companion_names:$('companionNames').value.trim(),note:$('profileNote').value.trim(),age_group:$('profileAgeGroup').value,child_6_11:Number($('profileChild6').value),child_under_6:Number($('profileChildUnder6').value)};if(!payload.display_name)return notify('Name fehlt.',true);if(payload.child_6_11<0||payload.child_under_6<0||payload.child_6_11+payload.child_under_6>payload.companions)return notify('Die Anzahl der Kinder darf nicht größer als die Begleitpersonen-Zahl sein.',true);const {error}=await db.from('profiles').update(payload).eq('id',user.id);if(error)fail(error);else{notify('Dein Profil wurde gespeichert.');refresh()}});
 $('search').addEventListener('input',()=>{if(settings){render();translateParty()}});$('categoryFilter').addEventListener('change',()=>{if(settings){render();translateParty()}});
 function openItem(item){$('itemId').value=item?.id||'';$('dialogTitle').textContent=item?'Wunsch bearbeiten':'Wunsch hinzufügen';$('itemName').value=item?.name||'';$('itemCategory').value=item?.category||'Speisen';$('itemQuantity').value=item?.quantity||1;$('itemUnit').value=item?.unit||'';$('itemNote').value=item?.note||'';$('editDialog').showModal()}
